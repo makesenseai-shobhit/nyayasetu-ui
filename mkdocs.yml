@@ -1,0 +1,93 @@
+site_name: Legal, Tax & Corporate Intelligence Ecosystem
+site_description: Functional Requirements Document (v2.0) — AI-Driven Legal, Tax & Corporate Intelligence Ecosystem (B2C Citizen + B2B Professional)
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.indexes
+    - navigation.path
+    - navigation.top
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - toc.follow
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+plugins:
+  - search
+
+nav:
+  - Home: index.md
+  - Vision & Strategy:
+      - Executive Summary & Vision: vision-and-strategy/executive-summary.md
+      - User Personas & RBAC: vision-and-strategy/personas-and-rbac.md
+  - Service Catalog:
+      - Three-Layer Service Catalog: services/service-catalog.md
+  - Customer Blueprints (UI):
+      - customer-blueprints/index.md
+      - 1. Law Firms: customer-blueprints/law-firms.md
+      - 2. Individual Advocates: customer-blueprints/individual-advocates.md
+      - 3. Chartered Accountants (CAs): customer-blueprints/chartered-accountants.md
+      - 4. Company Secretaries (CSs): customer-blueprints/company-secretaries.md
+      - 5. Common Man & Consumers: customer-blueprints/common-citizen.md
+  - Functional Requirements:
+      - functional-requirements/index.md
+      - FR-01 Knowledge Engine: functional-requirements/fr-01-knowledge-engine.md
+      - FR-02 Citizen e-Jagriti Engine: functional-requirements/fr-02-citizen-ejagriti.md
+      - FR-03 AI Drafting Studio: functional-requirements/fr-03-drafting-studio.md
+      - FR-04 Litigation & Dockets: functional-requirements/fr-04-litigation-docket.md
+      - FR-05 Document Review & Redlining: functional-requirements/fr-05-document-review-redlining.md
+      - FR-06 Tax & Corporate Compliance: functional-requirements/fr-06-tax-corporate-compliance.md
+      - FR-07 Ethics Discovery & Case Room: functional-requirements/fr-07-ethics-discovery-caseroom.md
+      - FR-08 Strategy & Benchmarking: functional-requirements/fr-08-strategy-benchmarking.md
+      - FR-09 Multi-Jurisdiction Framework: functional-requirements/fr-09-multi-jurisdiction.md
+  - Architecture & APIs:
+      - Canonical Data Model & SCD Type 2: architecture/data-model.md
+      - Build-Time Intelligence & AI Topology: architecture/ai-agents.md
+      - Ingestion & OCR Pipeline: architecture/ingestion-pipeline.md
+      - Starter REST API Contract: architecture/api-contract.md
+  - Governance & Business:
+      - Security, Privacy & NFRs: governance-and-business/security-compliance-nfrs.md
+      - Monetization Architecture: governance-and-business/monetization.md
+  - Roadmap:
+      - Phased Implementation Roadmap: roadmap/implementation-roadmap.md

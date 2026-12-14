@@ -1,0 +1,26 @@
+# Virtual environments
+.venv/
+venv/
+
+# MkDocs build output
+site/
+.cache/
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# OS / Editor artifacts
+.DS_Store
+Thumbs.db
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+.env
+.env*.local
+!.env.example
+npm-debug.log*
+next-env.d.ts
+*.tsbuildinfo
