@@ -83,6 +83,7 @@ This documentation organizes the Functional Requirements, Architecture, Data Mod
 
     - [Security, NFRs & Compliance](governance-and-business/security-compliance-nfrs.md)
     - [Monetization Architecture](governance-and-business/monetization.md)
+    - [Current Status & Next Steps (Living Plan)](roadmap/current-status-and-next-steps.md)
     - [Implementation Roadmap](roadmap/implementation-roadmap.md)
 
 </div>

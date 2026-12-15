@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
 import { applyCreditDelta } from "@/lib/credits";
+import { loadActiveRateSchedules } from "@/lib/rate-schedules";
 import {
   runAdvocateBnssResolver,
   runCaTaxDinRouter,
@@ -10,6 +11,29 @@ import {
   runLawFirmCommercialSla,
   type DeterministicResult,
 } from "@/lib/deterministic-engines";
+
+function resolveAnchorDate(serviceCode: string, input: Record<string, unknown>): string {
+  const today = new Date().toISOString().slice(0, 10);
+  switch (serviceCode) {
+    case "ADVOCATE_BNSS531_RESOLVER":
+    case "ADVOCATE_PLEADING_PACK":
+      return String(input.offenceDate || "2024-05-15");
+    case "LAWFIRM_COMMERCIAL_SLA":
+    case "LAWFIRM_EFILING3_COMPILER":
+      return String(input.summonsServedDate || today);
+    case "CA_TAX_DIN_ROUTER":
+    case "CA_SCN_REPLY_PACK": {
+      const year = Number(input.periodStartYear || 2024);
+      const safeYear = Number.isFinite(year) && year >= 1962 && year <= 2100 ? Math.trunc(year) : 2024;
+      return `${safeYear}-04-01`;
+    }
+    case "CS_FCRA_THRESHOLD_AUDIT":
+    case "CS_SEBI_FC4_PACK":
+      return input.transactionDate ? String(input.transactionDate) : today;
+    default:
+      return today;
+  }
+}
 
 export async function POST(req: Request) {
   const user = await getSessionUser();
@@ -30,65 +54,23 @@ export async function POST(req: Request) {
   const serviceCode = body.serviceCode ?? "";
   const input = body.input ?? {};
   const start = Date.now();
+  const anchorDate = resolveAnchorDate(serviceCode, input);
 
-  let result: DeterministicResult;
-  switch (serviceCode) {
-    case "CITIZEN_EJAGRITI_TRIAGE":
-    case "CITIZEN_EJAGRITI_PACKET":
-      result = runCitizenEjagriti({
-        causeOfActionDate: String(input.causeOfActionDate || "2025-04-10"),
-        considerationInr: Number(input.considerationInr || 185000),
-        pincode: String(input.pincode || "500081"),
-        category: String(input.category || "INSURANCE_REJECTION"),
-        includeFilingPack: serviceCode === "CITIZEN_EJAGRITI_PACKET",
-      });
-      break;
-    case "ADVOCATE_BNSS531_RESOLVER":
-    case "ADVOCATE_PLEADING_PACK":
-      result = runAdvocateBnssResolver({
-        offenceDate: String(input.offenceDate || "2024-05-15"),
-        firDate: String(input.firDate || "2024-07-12"),
-        chequeDishonourMemoDate: input.chequeDishonourMemoDate
-          ? String(input.chequeDishonourMemoDate)
-          : undefined,
-        includeDraftPack: serviceCode === "ADVOCATE_PLEADING_PACK",
-      });
-      break;
-    case "LAWFIRM_COMMERCIAL_SLA":
-    case "LAWFIRM_EFILING3_COMPILER":
-      result = runLawFirmCommercialSla({
-        summonsServedDate: String(input.summonsServedDate || "2026-10-15"),
-        urgentInterimRelief: Boolean(input.urgentInterimRelief),
-        mediationCompleted: Boolean(input.mediationCompleted ?? true),
-        includeEfilingPack: serviceCode === "LAWFIRM_EFILING3_COMPILER",
-      });
-      break;
-    case "CA_TAX_DIN_ROUTER":
-    case "CA_SCN_REPLY_PACK":
-      result = runCaTaxDinRouter({
-        periodStartYear: Number(input.periodStartYear || 2024),
-        taxDomain: input.taxDomain === "INCOME_TAX" ? "INCOME_TAX" : "GST",
-        hasValidDin: Boolean(input.hasValidDin ?? false),
-        disputedTaxInr: Number(input.disputedTaxInr || 1200000),
-        includeScnReplyPack: serviceCode === "CA_SCN_REPLY_PACK",
-      });
-      break;
-    case "CS_FCRA_THRESHOLD_AUDIT":
-    case "CS_SEBI_FC4_PACK":
-      result = runCsFcraThresholdAudit({
-        foreignReceiptsInr: Number(input.foreignReceiptsInr || 5000000),
-        adminExpenseInr: Number(input.adminExpenseInr || 850000),
-        plannedSubGrantInr: Number(input.plannedSubGrantInr || 0),
-        paidUpCapitalCr: Number(input.paidUpCapitalCr || 60),
-        turnoverCr: Number(input.turnoverCr || 180),
-        includeCompliancePack: serviceCode === "CS_SEBI_FC4_PACK",
-      });
-      break;
-    default:
-      return NextResponse.json({ error: `Unsupported service code: ${serviceCode}` }, { status: 400 });
+  const supportedCodes = new Set([
+    "CITIZEN_EJAGRITI_TRIAGE",
+    "CITIZEN_EJAGRITI_PACKET",
+    "ADVOCATE_BNSS531_RESOLVER",
+    "ADVOCATE_PLEADING_PACK",
+    "LAWFIRM_COMMERCIAL_SLA",
+    "LAWFIRM_EFILING3_COMPILER",
+    "CA_TAX_DIN_ROUTER",
+    "CA_SCN_REPLY_PACK",
+    "CS_FCRA_THRESHOLD_AUDIT",
+    "CS_SEBI_FC4_PACK",
+  ]);
+  if (!supportedCodes.has(serviceCode)) {
+    return NextResponse.json({ error: `Unsupported service code: ${serviceCode}` }, { status: 400 });
   }
-
-  const latencyMs = Math.max(1, Date.now() - start);
 
   try {
     const txOut = await withTransaction(async (client) => {
@@ -101,6 +83,82 @@ export async function POST(req: Request) {
         throw new Error("SERVICE_NOT_FOUND");
       }
 
+      const { bundle: schedules } = await loadActiveRateSchedules(client, anchorDate);
+
+      let result: DeterministicResult;
+      switch (serviceCode) {
+        case "CITIZEN_EJAGRITI_TRIAGE":
+        case "CITIZEN_EJAGRITI_PACKET":
+          result = runCitizenEjagriti(
+            {
+              causeOfActionDate: String(input.causeOfActionDate || "2025-04-10"),
+              considerationInr: Number(input.considerationInr || 185000),
+              pincode: String(input.pincode || "500081"),
+              category: String(input.category || "INSURANCE_REJECTION"),
+              includeFilingPack: serviceCode === "CITIZEN_EJAGRITI_PACKET",
+            },
+            schedules
+          );
+          break;
+        case "ADVOCATE_BNSS531_RESOLVER":
+        case "ADVOCATE_PLEADING_PACK":
+          result = runAdvocateBnssResolver(
+            {
+              offenceDate: String(input.offenceDate || "2024-05-15"),
+              firDate: String(input.firDate || "2024-07-12"),
+              chequeDishonourMemoDate: input.chequeDishonourMemoDate
+                ? String(input.chequeDishonourMemoDate)
+                : undefined,
+              includeDraftPack: serviceCode === "ADVOCATE_PLEADING_PACK",
+            },
+            schedules
+          );
+          break;
+        case "LAWFIRM_COMMERCIAL_SLA":
+        case "LAWFIRM_EFILING3_COMPILER":
+          result = runLawFirmCommercialSla(
+            {
+              summonsServedDate: String(input.summonsServedDate || "2026-10-15"),
+              urgentInterimRelief: Boolean(input.urgentInterimRelief),
+              mediationCompleted: Boolean(input.mediationCompleted ?? true),
+              includeEfilingPack: serviceCode === "LAWFIRM_EFILING3_COMPILER",
+            },
+            schedules
+          );
+          break;
+        case "CA_TAX_DIN_ROUTER":
+        case "CA_SCN_REPLY_PACK":
+          result = runCaTaxDinRouter(
+            {
+              periodStartYear: Number(input.periodStartYear || 2024),
+              taxDomain: input.taxDomain === "INCOME_TAX" ? "INCOME_TAX" : "GST",
+              hasValidDin: Boolean(input.hasValidDin ?? false),
+              disputedTaxInr: Number(input.disputedTaxInr || 1200000),
+              includeScnReplyPack: serviceCode === "CA_SCN_REPLY_PACK",
+            },
+            schedules
+          );
+          break;
+        case "CS_FCRA_THRESHOLD_AUDIT":
+        case "CS_SEBI_FC4_PACK":
+          result = runCsFcraThresholdAudit(
+            {
+              foreignReceiptsInr: Number(input.foreignReceiptsInr || 5000000),
+              adminExpenseInr: Number(input.adminExpenseInr || 850000),
+              plannedSubGrantInr: Number(input.plannedSubGrantInr || 0),
+              paidUpCapitalCr: Number(input.paidUpCapitalCr || 60),
+              turnoverCr: Number(input.turnoverCr || 180),
+              transactionDate: input.transactionDate ? String(input.transactionDate) : undefined,
+              includeCompliancePack: serviceCode === "CS_SEBI_FC4_PACK",
+            },
+            schedules
+          );
+          break;
+        default:
+          throw new Error(`Unsupported service code: ${serviceCode}`);
+      }
+
+      const latencyMs = Math.max(1, Date.now() - start);
       let balanceAfter = user.creditBalance;
       if (svc.credit_cost > 0) {
         const debit = await applyCreditDelta(client, {
@@ -109,7 +167,7 @@ export async function POST(req: Request) {
           txType: "SERVICE_SPEND",
           serviceCode: svc.code,
           description: `Executed paid deterministic service: ${svc.title}`,
-          metadata: { latencyMs },
+          metadata: { latencyMs, anchorDate, scheduleRefs: schedules.scheduleSourceRefs },
         });
         balanceAfter = debit.balanceAfter;
       }
@@ -138,11 +196,23 @@ export async function POST(req: Request) {
         [
           user.id,
           execRes.rows[0].id,
-          JSON.stringify({ serviceCode: svc.code, creditsSpent: svc.credit_cost, deterministic: true }),
+          JSON.stringify({
+            serviceCode: svc.code,
+            creditsSpent: svc.credit_cost,
+            deterministic: true,
+            anchorDate,
+            scheduleRefs: schedules.scheduleSourceRefs,
+          }),
         ]
       );
 
-      return { executionId: execRes.rows[0].id, creditsSpent: svc.credit_cost, balanceAfter };
+      return {
+        executionId: execRes.rows[0].id,
+        creditsSpent: svc.credit_cost,
+        balanceAfter,
+        latencyMs,
+        result,
+      };
     });
 
     return NextResponse.json({
@@ -150,9 +220,9 @@ export async function POST(req: Request) {
       executionId: txOut.executionId,
       creditsSpent: txOut.creditsSpent,
       creditBalance: txOut.balanceAfter,
-      latencyMs,
+      latencyMs: txOut.latencyMs,
       deterministic: true,
-      ...result,
+      ...txOut.result,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Service execution failed.";

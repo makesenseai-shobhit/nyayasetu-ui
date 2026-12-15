@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { isSupportedLanguage } from "@/config/i18n";
 import { clearSessionCookie, getSessionUser } from "@/lib/auth";
 import { getPool, withTransaction } from "@/lib/db";
+import { LANG_COOKIE_NAME } from "@/lib/language";
 
 export async function GET() {
   const user = await getSessionUser();
@@ -65,6 +67,48 @@ export async function GET() {
     auditLogs: audits.rows,
     intentGapEvents: gaps.rows,
   });
+}
+
+// Update user preferences (e.g., preferredLanguage)
+export async function PATCH(req: Request) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Not authenticated." }, { status: 401 });
+  }
+
+  let body: { preferredLanguage?: string };
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "Invalid JSON payload." }, { status: 400 });
+  }
+
+  const preferredLanguage = body.preferredLanguage?.trim() ?? "";
+  if (!isSupportedLanguage(preferredLanguage)) {
+    return NextResponse.json({ error: "Unsupported preferredLanguage code." }, { status: 400 });
+  }
+
+  await withTransaction(async (client) => {
+    await client.query(
+      `UPDATE public.profiles SET preferred_language = $1 WHERE id = $2`,
+      [preferredLanguage, user.id]
+    );
+    await client.query(
+      `INSERT INTO public.audit_logs (user_id, action, resource_type, resource_id, metadata_json)
+       VALUES ($1, 'LANGUAGE_UPDATED', 'PROFILE', $1::text, $2::jsonb)`,
+      [user.id, JSON.stringify({ preferredLanguage })]
+    );
+  });
+
+  const res = NextResponse.json({ ok: true, preferredLanguage });
+  res.cookies.set(LANG_COOKIE_NAME, preferredLanguage, {
+    httpOnly: false,
+    sameSite: "lax",
+    path: "/",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 60 * 60 * 24 * 365,
+  });
+  return res;
 }
 
 // DPDP Act 2023 Right to Erasure Cascade

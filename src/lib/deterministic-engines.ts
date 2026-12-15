@@ -1,5 +1,9 @@
 import type { PersonaCode } from "@/config/brand";
 import { BRAND_CONFIG } from "@/config/brand";
+import {
+  DEFAULT_IN_RATE_SCHEDULES,
+  type DeterministicScheduleBundle,
+} from "@/config/jurisdiction-pack";
 
 export interface DeterministicResult {
   deterministicOutput: Record<string, unknown>;
@@ -25,51 +29,56 @@ function daysBetween(startIso: string, endIso: string): number {
   return Math.floor((b - a) / (1000 * 60 * 60 * 24));
 }
 
-export function runCitizenEjagriti(input: {
-  causeOfActionDate: string;
-  considerationInr: number;
-  pincode: string;
-  category: string;
-  includeFilingPack?: boolean;
-}): DeterministicResult {
-  const today = new Date().toISOString().slice(0, 10);
-  const deadline = addYears(input.causeOfActionDate, 2);
+export function runCitizenEjagriti(
+  input: {
+    causeOfActionDate: string;
+    considerationInr: number;
+    pincode: string;
+    category: string;
+    includeFilingPack?: boolean;
+    referenceDate?: string;
+  },
+  schedules: DeterministicScheduleBundle = DEFAULT_IN_RATE_SCHEDULES
+): DeterministicResult {
+  const today = input.referenceDate || new Date().toISOString().slice(0, 10);
+  const deadline = addYears(input.causeOfActionDate, schedules.cpa.limitationYears);
   const daysRemaining = daysBetween(today, deadline);
   const limitationStatus = daysRemaining >= 0 ? "ELIGIBLE" : "TIME_BARRED_CONDONATION_REQUIRED";
 
   let forum: "DCDRC" | "SCDRC" | "NCDRC" = "DCDRC";
   let forumLabel = "District Consumer Commission (DCDRC)";
-  if (input.considerationInr > 20_000_000) {
+  if (input.considerationInr > schedules.cpa.scdrMaxInr) {
     forum = "NCDRC";
     forumLabel = "National Consumer Commission (NCDRC)";
-  } else if (input.considerationInr > 5_000_000) {
+  } else if (input.considerationInr > schedules.cpa.dcdrcMaxInr) {
     forum = "SCDRC";
     forumLabel = "State Consumer Commission (SCDRC)";
   }
 
   let statutoryFeeInr = 0;
-  const c = input.considerationInr;
-  if (c <= 500_000) statutoryFeeInr = 0;
-  else if (c <= 1_000_000) statutoryFeeInr = 200;
-  else if (c <= 2_000_000) statutoryFeeInr = 400;
-  else if (c <= 5_000_000) statutoryFeeInr = 1000;
-  else if (c <= 10_000_000) statutoryFeeInr = 2000;
-  else if (c <= 20_000_000) statutoryFeeInr = 2500;
-  else statutoryFeeInr = 3000;
+  for (const slab of schedules.cpa.feeSlabs) {
+    if (slab.maxInr === null || input.considerationInr <= slab.maxInr) {
+      statutoryFeeInr = slab.feeInr;
+      break;
+    }
+  }
 
   const complexityFlag =
-    input.considerationInr > 5_000_000 || input.category === "MEDICAL_NEGLIGENCE"
+    input.considerationInr > schedules.cpa.dcdrcMaxInr || input.category === "MEDICAL_NEGLIGENCE"
       ? "Recommend consulting a verified Advocate"
       : "Suitable for self-filing";
 
   const output: Record<string, unknown> = {
-    "Filing Eligibility": limitationStatus === "ELIGIBLE" ? "Within 2-year limit" : "Delay condonation application needed",
+    "Filing Eligibility":
+      limitationStatus === "ELIGIBLE"
+        ? `Within ${schedules.cpa.limitationYears}-year limit`
+        : "Delay condonation application needed",
     "Last Date to File": deadline,
     "Days Remaining": daysRemaining,
     "Recommended Forum": forumLabel,
     "Official Filing Fee": `Rs ${statutoryFeeInr.toLocaleString("en-IN")}`,
     "Jurisdiction Basis": `PIN ${input.pincode} & amount paid Rs ${input.considerationInr.toLocaleString("en-IN")}`,
-    "Guidance": complexityFlag,
+    Guidance: complexityFlag,
   };
 
   if (input.includeFilingPack) {
@@ -80,9 +89,7 @@ export function runCitizenEjagriti(input: {
       "4. Memo of Parties (Addresses & Contacts)",
       "5. Main Complaint + Sworn Notarized Affidavit",
       "6. Numbered Evidence Annexures (keep each PDF under 10 MB)",
-      ...(limitationStatus !== "ELIGIBLE"
-        ? ["7. Condonation of Delay Request"]
-        : []),
+      ...(limitationStatus !== "ELIGIBLE" ? ["7. Condonation of Delay Request"] : []),
     ];
     output["Recommended Pre-Filing Steps"] = [
       "Send the generated 15-day notice by Registered Post AD and Email",
@@ -92,26 +99,32 @@ export function runCitizenEjagriti(input: {
 
   return {
     deterministicOutput: output,
-    groundedSummary: `Based on Rs ${input.considerationInr.toLocaleString("en-IN")} paid, your complaint belongs in the ${forumLabel} (${forum}) with a filing fee of Rs ${statutoryFeeInr}. Your 2-year filing deadline is ${deadline}.`,
+    groundedSummary: `Based on Rs ${input.considerationInr.toLocaleString("en-IN")} paid, your complaint belongs in the ${forumLabel} (${forum}) with a filing fee of Rs ${statutoryFeeInr}. Your ${schedules.cpa.limitationYears}-year filing deadline is ${deadline}.`,
     sourceRefs: [
       "Consumer Protection Act, 2019 (Sec 34 & 69)",
       "Consumer Protection Rules, 2020 (Fee Schedule)",
       "e-Jagriti Portal Guidelines",
+      ...schedules.scheduleSourceRefs.filter((r) => r.includes("CPA") || r.includes("DEFAULT")),
     ],
   };
 }
 
-export function runAdvocateBnssResolver(input: {
-  offenceDate: string;
-  firDate: string;
-  chequeDishonourMemoDate?: string;
-  includeDraftPack?: boolean;
-}): DeterministicResult {
-  const cutoff = "2024-07-01";
+export function runAdvocateBnssResolver(
+  input: {
+    offenceDate: string;
+    firDate: string;
+    chequeDishonourMemoDate?: string;
+    includeDraftPack?: boolean;
+  },
+  schedules: DeterministicScheduleBundle = DEFAULT_IN_RATE_SCHEDULES
+): DeterministicResult {
+  const cutoff = schedules.criminal.cutoffDate;
   const offencePreCutoff = input.offenceDate < cutoff;
   const firPreCutoff = input.firDate < cutoff;
 
-  const substantiveCode = offencePreCutoff ? "IPC 1860 (saved under Art. 20(1) & BNS Sec 358)" : "BNS 2023";
+  const substantiveCode = offencePreCutoff
+    ? "IPC 1860 (saved under Art. 20(1) & BNS Sec 358)"
+    : "BNS 2023";
   const proceduralCode = firPreCutoff
     ? "CrPC 1973 (saved under BNSS Sec 531(2)(a))"
     : "BNSS 2023 (check jurisdictional HC notes if offence was pre-July 2024)";
@@ -119,13 +132,21 @@ export function runAdvocateBnssResolver(input: {
   const output: Record<string, unknown> = {
     "Substantive Penal Law": substantiveCode,
     "Criminal Procedure Code": proceduralCode,
-    "Evidence Law": firPreCutoff ? "Indian Evidence Act, 1872" : "Bharatiya Sakshya Adhiniyam, 2023",
+    "Evidence Law": firPreCutoff
+      ? "Indian Evidence Act, 1872"
+      : "Bharatiya Sakshya Adhiniyam, 2023",
   };
 
   if (input.chequeDishonourMemoDate) {
-    output["Cheque Bounce Notice Deadline (30 Days)"] = addDays(input.chequeDishonourMemoDate, 30);
+    const noticeDays = schedules.criminal.ni138DemandNoticeDays;
+    const cureDays = schedules.criminal.ni138DrawerCureDays;
+    const filingDays = schedules.criminal.ni138ComplaintFilingDays;
+    output[`Cheque Bounce Notice Deadline (${noticeDays} Days)`] = addDays(
+      input.chequeDishonourMemoDate,
+      noticeDays
+    );
     output["Cheque Bounce Rule"] =
-      "30 days from bank Return Memo to send Demand Notice -> 15 days payment window -> 30 days to file Magistrate complaint.";
+      `${noticeDays} days from bank Return Memo to send Demand Notice -> ${cureDays} days payment window -> ${filingDays} days to file Magistrate complaint.`;
   }
 
   if (input.includeDraftPack) {
@@ -140,19 +161,33 @@ export function runAdvocateBnssResolver(input: {
   return {
     deterministicOutput: output,
     groundedSummary: `Substantive charges follow ${substantiveCode}, while procedural steps follow ${proceduralCode}.`,
-    sourceRefs: ["BNSS Sec 531", "BNS Sec 358", "Constitution Art. 20(1)", "NI Act Sec 138"],
+    sourceRefs: [
+      "BNSS Sec 531",
+      "BNS Sec 358",
+      "Constitution Art. 20(1)",
+      "NI Act Sec 138",
+      ...schedules.scheduleSourceRefs.filter(
+        (r) => r.includes("CRIM") || r.includes("NI138") || r.includes("DEFAULT")
+      ),
+    ],
   };
 }
 
-export function runLawFirmCommercialSla(input: {
-  summonsServedDate: string;
-  urgentInterimRelief: boolean;
-  mediationCompleted: boolean;
-  includeEfilingPack?: boolean;
-}): DeterministicResult {
-  const today = new Date().toISOString().slice(0, 10);
-  const baseline30 = addDays(input.summonsServedDate, 30);
-  const absolute120 = addDays(input.summonsServedDate, 120);
+export function runLawFirmCommercialSla(
+  input: {
+    summonsServedDate: string;
+    urgentInterimRelief: boolean;
+    mediationCompleted: boolean;
+    includeEfilingPack?: boolean;
+    referenceDate?: string;
+  },
+  schedules: DeterministicScheduleBundle = DEFAULT_IN_RATE_SCHEDULES
+): DeterministicResult {
+  const today = input.referenceDate || new Date().toISOString().slice(0, 10);
+  const baseDays = schedules.commercialCourts.baselineDays;
+  const maxDays = schedules.commercialCourts.absoluteForfeitureDays;
+  const baseline30 = addDays(input.summonsServedDate, baseDays);
+  const absolute120 = addDays(input.summonsServedDate, maxDays);
   const daysToForfeiture = daysBetween(today, absolute120);
 
   const sec12aStatus =
@@ -162,22 +197,22 @@ export function runLawFirmCommercialSla(input: {
 
   const wsStatus =
     daysToForfeiture < 0
-      ? "Forfeited — Past 120-day absolute cap"
+      ? `Forfeited — Past ${maxDays}-day absolute cap`
       : daysBetween(today, baseline30) >= 0
-      ? "Within initial 30-day window"
-      : `Extended window (${daysToForfeiture} days remaining before absolute 120-day lock)`;
+      ? `Within initial ${baseDays}-day window`
+      : `Extended window (${daysToForfeiture} days remaining before absolute ${maxDays}-day lock)`;
 
   const output: Record<string, unknown> = {
     "Pre-Institution Mediation (Sec 12A)": sec12aStatus,
-    "30-Day Standard Deadline": baseline30,
-    "120-Day Absolute Forfeiture Lock": absolute120,
+    [`${baseDays}-Day Standard Deadline`]: baseline30,
+    [`${maxDays}-Day Absolute Forfeiture Lock`]: absolute120,
     "Written Statement Status": wsStatus,
   };
 
   if (input.includeEfilingPack) {
     output["e-Filing 3.0 Assembly Spec"] = {
       format: "A4 Searchable PDF with OCR layer",
-      sizeCap: "50 MB (e-Filing 3.0) / 25 MB (Supreme Court & Appellate)",
+      sizeCap: `${schedules.commercialCourts.efilingMaxMbHighCourt} MB (e-Filing 3.0) / ${schedules.commercialCourts.efilingMaxMbAppellate} MB (Supreme Court & Appellate)`,
       bookmarks: [
         "1. Index",
         "2. Synopsis & List of Dates",
@@ -191,20 +226,30 @@ export function runLawFirmCommercialSla(input: {
 
   return {
     deterministicOutput: output,
-    groundedSummary: `Sec 12A status: ${sec12aStatus}. Written Statement absolute 120-day deadline falls on ${absolute120} (${wsStatus}).`,
-    sourceRefs: ["Commercial Courts Act Sec 12A", "Patil Automation (SC 2022)", "SCG Contracts (SC 2019)"],
+    groundedSummary: `Sec 12A status: ${sec12aStatus}. Written Statement absolute ${maxDays}-day deadline falls on ${absolute120} (${wsStatus}).`,
+    sourceRefs: [
+      "Commercial Courts Act Sec 12A",
+      "Patil Automation (SC 2022)",
+      "SCG Contracts (SC 2019)",
+      ...schedules.scheduleSourceRefs.filter((r) => r.includes("CCA") || r.includes("DEFAULT")),
+    ],
   };
 }
 
-export function runCaTaxDinRouter(input: {
-  periodStartYear: number;
-  taxDomain: "INCOME_TAX" | "GST";
-  hasValidDin: boolean;
-  disputedTaxInr: number;
-  includeScnReplyPack?: boolean;
-}): DeterministicResult {
-  const isIncomeTax2025 = input.taxDomain === "INCOME_TAX" && input.periodStartYear >= 2026;
-  const isGstSec74A = input.taxDomain === "GST" && input.periodStartYear >= 2024;
+export function runCaTaxDinRouter(
+  input: {
+    periodStartYear: number;
+    taxDomain: "INCOME_TAX" | "GST";
+    hasValidDin: boolean;
+    disputedTaxInr: number;
+    includeScnReplyPack?: boolean;
+  },
+  schedules: DeterministicScheduleBundle = DEFAULT_IN_RATE_SCHEDULES
+): DeterministicResult {
+  const isIncomeTax2025 =
+    input.taxDomain === "INCOME_TAX" && input.periodStartYear >= schedules.tax.itTransitionStartYear;
+  const isGstSec74A =
+    input.taxDomain === "GST" && input.periodStartYear >= schedules.tax.gstSec74aStartYear;
 
   const governingRegime =
     input.taxDomain === "INCOME_TAX"
@@ -219,22 +264,29 @@ export function runCaTaxDinRouter(input: {
     ? "Valid DIN present on notice"
     : "Missing valid DIN — Strong ground to challenge as invalid/non est (Circular 19/2019)";
 
-  const firstAppealPreDepositInr =
-    input.taxDomain === "GST" ? Math.round(input.disputedTaxInr * 0.1) : Math.round(input.disputedTaxInr * 0.2);
+  const firstAppealPct =
+    input.taxDomain === "GST"
+      ? schedules.tax.gstFirstAppealPreDepositPct
+      : schedules.tax.itAppealPreDepositPct;
+  const firstAppealPreDepositInr = Math.round((input.disputedTaxInr * firstAppealPct) / 100);
   const gstatPreDepositInr =
-    input.taxDomain === "GST" ? Math.round(input.disputedTaxInr * 0.2) : 0;
+    input.taxDomain === "GST"
+      ? Math.round((input.disputedTaxInr * schedules.tax.gstPreDepositGstatPct) / 100)
+      : 0;
 
   const output: Record<string, unknown> = {
     "Applicable Tax Law": governingRegime,
     "DIN Validity Audit": dinStatus,
-    "First Appeal Pre-Deposit": `Rs ${firstAppealPreDepositInr.toLocaleString("en-IN")}`,
+    [`First Appeal Pre-Deposit (${firstAppealPct}%)`]: `Rs ${firstAppealPreDepositInr.toLocaleString("en-IN")}`,
     ...(gstatPreDepositInr > 0
-      ? { "GSTAT Additional Pre-Deposit": `Rs ${gstatPreDepositInr.toLocaleString("en-IN")}` }
+      ? {
+          [`GSTAT Additional Pre-Deposit (${schedules.tax.gstPreDepositGstatPct}%)`]: `Rs ${gstatPreDepositInr.toLocaleString("en-IN")}`,
+        }
       : {}),
     "Section Transition Note":
       input.taxDomain === "INCOME_TAX"
         ? "1961 Act Sec 132 -> 2025 Act Sec 247 | Sec 4 -> Sec 2 | Sec 133 -> Sec 252"
-        : "FY 2024-25 onwards falls under unified Section 74A",
+        : `FY ${schedules.tax.gstSec74aStartYear}-${String(schedules.tax.gstSec74aStartYear + 1).slice(-2)} onwards falls under unified Section 74A`,
   };
 
   if (input.includeScnReplyPack) {
@@ -251,39 +303,58 @@ export function runCaTaxDinRouter(input: {
   return {
     deterministicOutput: output,
     groundedSummary: `${governingRegime}. DIN status: ${dinStatus}. Estimated first-appeal pre-deposit: Rs ${firstAppealPreDepositInr.toLocaleString("en-IN")}.`,
-    sourceRefs: ["Income-tax Act, 2025", "CBDT Circular 19/2019", "CGST Sec 74A"],
+    sourceRefs: [
+      "Income-tax Act, 2025",
+      "CBDT Circular 19/2019",
+      "CGST Sec 74A",
+      ...schedules.scheduleSourceRefs.filter(
+        (r) => r.includes("IT_") || r.includes("GST") || r.includes("DEFAULT")
+      ),
+    ],
   };
 }
 
-export function runCsFcraThresholdAudit(input: {
-  foreignReceiptsInr: number;
-  adminExpenseInr: number;
-  plannedSubGrantInr: number;
-  paidUpCapitalCr: number;
-  turnoverCr: number;
-  includeCompliancePack?: boolean;
-}): DeterministicResult {
+export function runCsFcraThresholdAudit(
+  input: {
+    foreignReceiptsInr: number;
+    adminExpenseInr: number;
+    plannedSubGrantInr: number;
+    paidUpCapitalCr: number;
+    turnoverCr: number;
+    transactionDate?: string;
+    includeCompliancePack?: boolean;
+  },
+  schedules: DeterministicScheduleBundle = DEFAULT_IN_RATE_SCHEDULES
+): DeterministicResult {
   const adminPercent =
     input.foreignReceiptsInr > 0
       ? Number(((input.adminExpenseInr / input.foreignReceiptsInr) * 100).toFixed(2))
       : 0;
+  const adminCap = schedules.fcra.adminCapPct;
   const fcraCapStatus =
-    adminPercent <= 20
-      ? `Compliant (${adminPercent}% vs 20% limit)`
-      : `Breach Risk (${adminPercent}% exceeds strict 20% limit)`;
+    adminPercent <= adminCap
+      ? `Compliant (${adminPercent}% vs ${adminCap}% limit)`
+      : `Breach Risk (${adminPercent}% exceeds strict ${adminCap}% limit)`;
   const subGrantStatus =
     input.plannedSubGrantInr > 0
-      ? "Prohibited — Onward transfers/sub-grants barred post-2020 FCRA amendment"
+      ? schedules.fcra.subGrantingAllowed
+        ? "Allowed under pre-2020 FCRA regime (verify recipient registration)"
+        : "Prohibited — Onward transfers/sub-grants barred post-2020 FCRA amendment"
       : "Compliant (No onward sub-granting)";
 
-  const triggersSecretarialAudit = input.paidUpCapitalCr >= 50 || input.turnoverCr >= 250;
-  const triggersCsr = input.turnoverCr >= 1000;
-  const triggersInternalAudit = input.paidUpCapitalCr >= 50 || input.turnoverCr >= 200;
+  const triggersSecretarialAudit =
+    input.paidUpCapitalCr >= schedules.mca.secretarialAuditPaidUpCr ||
+    input.turnoverCr >= schedules.mca.secretarialAuditTurnoverCr;
+  const triggersCsr = input.turnoverCr >= schedules.mca.csrTurnoverCr;
+  const triggersInternalAudit =
+    input.paidUpCapitalCr >= schedules.mca.internalAuditPaidUpCr ||
+    input.turnoverCr >= schedules.mca.internalAuditTurnoverCr;
 
   const output: Record<string, unknown> = {
+    ...(input.transactionDate ? { "Evaluated Transaction Date": input.transactionDate } : {}),
     "FCRA Administrative Expense Ratio": fcraCapStatus,
     "Sub-Granting Compliance": subGrantStatus,
-    "Primary Receipt Bank Rule": "SBI New Delhi Main Branch (11, Sansad Marg)",
+    "Primary Receipt Bank Rule": schedules.fcra.primaryBankName,
     "Secretarial Audit (Form MR-3)": triggersSecretarialAudit ? "Mandatory" : "Not triggered by size",
     "Internal Auditor (Sec 138)": triggersInternalAudit ? "Mandatory" : "Not triggered by size",
     "CSR Mandate (Sec 135)": triggersCsr ? "Mandatory" : "Check net worth / net profit",
@@ -301,7 +372,14 @@ export function runCsFcraThresholdAudit(input: {
   return {
     deterministicOutput: output,
     groundedSummary: `FCRA Admin Spend: ${fcraCapStatus}. Sub-granting: ${subGrantStatus}. Secretarial Audit required: ${triggersSecretarialAudit ? "Yes" : "No"}.`,
-    sourceRefs: ["FCRA Amendment Act, 2020", "FCRA Sec 17", "Companies Act, 2013 Sec 204"],
+    sourceRefs: [
+      "FCRA Amendment Act, 2020",
+      "FCRA Sec 17",
+      "Companies Act, 2013 Sec 204",
+      ...schedules.scheduleSourceRefs.filter(
+        (r) => r.includes("FCRA") || r.includes("MCA") || r.includes("DEFAULT")
+      ),
+    ],
   };
 }
 

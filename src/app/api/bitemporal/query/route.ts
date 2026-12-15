@@ -1,6 +1,19 @@
 import { NextResponse } from "next/server";
 import { getPool, isDatabaseConfigured } from "@/lib/db";
 
+function normalizeSystemAt(raw: string | null): string | null {
+  if (!raw) return new Date().toISOString();
+  const trimmed = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    return `${trimmed}T23:59:59.999Z`;
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return null;
+  }
+  return parsed.toISOString();
+}
+
 export async function GET(req: Request) {
   if (!isDatabaseConfigured()) {
     return NextResponse.json(
@@ -11,15 +24,21 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const validAt = url.searchParams.get("validAt") || "2024-06-15";
-  const systemAt = url.searchParams.get("systemAt") || new Date().toISOString();
+  const systemAt = normalizeSystemAt(url.searchParams.get("systemAt"));
   const sectionKey = url.searchParams.get("sectionKey") || "ALL";
 
   if (!/^\d{4}-\d{2}-\d{2}$/.test(validAt)) {
     return NextResponse.json({ error: "validAt must be YYYY-MM-DD." }, { status: 400 });
   }
+  if (!systemAt) {
+    return NextResponse.json(
+      { error: "systemAt must be a valid YYYY-MM-DD date or ISO-8601 timestamp." },
+      { status: 400 }
+    );
+  }
 
   const pool = getPool();
-  const [statutes, cases] = await Promise.all([
+  const [statutes, cases, rateSchedules] = await Promise.all([
     pool.query(
       `SELECT version_id, section_key, statute_code, section_number, title,
               applicability_anchor, effective_period::text AS effective_period,
@@ -43,6 +62,17 @@ export async function GET(req: Request) {
        ORDER BY valid_from DESC`,
       [validAt]
     ),
+    pool.query(
+      `SELECT id, schedule_domain, rule_code,
+              effective_period::text AS effective_period,
+              system_period::text AS system_period,
+              parameters_json, source_ref_id
+       FROM public.rate_schedules_scd2
+       WHERE effective_period @> $1::date
+         AND system_period @> $2::timestamptz
+       ORDER BY schedule_domain, id ASC`,
+      [validAt, systemAt]
+    ),
   ]);
 
   return NextResponse.json({
@@ -50,6 +80,9 @@ export async function GET(req: Request) {
     systemAt,
     statuteCount: statutes.rows.length,
     statutes: statutes.rows,
+    caseCount: cases.rows.length,
     cases: cases.rows,
+    rateScheduleCount: rateSchedules.rows.length,
+    rateSchedules: rateSchedules.rows,
   });
 }

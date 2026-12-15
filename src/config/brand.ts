@@ -314,6 +314,14 @@ export function getPersonaBySlug(slug: string): { code: PersonaCode; detail: Per
   return null;
 }
 
+export const PAID_PACK_SERVICE_CODES = new Set<string>(
+  (Object.keys(PERSONA_META) as PersonaCode[]).map((code) => PERSONA_META[code].paidService.code)
+);
+
+export function isPaidPackService(serviceCode: string): boolean {
+  return PAID_PACK_SERVICE_CODES.has(serviceCode);
+}
+
 export const SUPPORTED_LANGUAGES = [
   { code: "en", label: "English" },
   { code: "hi", label: "हिन्दी (Hindi)" },

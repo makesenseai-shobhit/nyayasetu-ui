@@ -14,11 +14,13 @@ import {
 export function AuthForm({
   mode,
   initialPersona = "CITIZEN",
+  initialLanguage = "en",
   initialReferralCode = "",
   initialServiceCode = "",
 }: {
   mode: "register" | "login";
   initialPersona?: PersonaCode;
+  initialLanguage?: string;
   initialReferralCode?: string;
   initialServiceCode?: string;
 }) {
@@ -27,7 +29,7 @@ export function AuthForm({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [personaCode, setPersonaCode] = useState<PersonaCode>(initialPersona);
-  const [preferredLanguage, setPreferredLanguage] = useState("en");
+  const [preferredLanguage, setPreferredLanguage] = useState(initialLanguage);
   const [referralCode, setReferralCode] = useState(initialReferralCode);
   const [dpdpConsent, setDpdpConsent] = useState(true);
   const [zeroTrainingAck, setZeroTrainingAck] = useState(true);

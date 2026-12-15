@@ -4,6 +4,7 @@ import { ArrowLeft, ArrowRight, BookOpen, CheckCircle2, Coins, FileCheck2 } from
 import { BRAND_CONFIG, getPersonaBySlug } from "@/config/brand";
 import { getSessionUser } from "@/lib/auth";
 import { checkDbHealth } from "@/lib/db";
+import { getPreferredLanguage } from "@/lib/language";
 import { Navbar } from "@/components/Navbar";
 
 export const dynamic = "force-dynamic";
@@ -21,11 +22,13 @@ export default async function ServiceDetailPage({
 
   const { code, detail } = matched;
   const [user, dbHealth] = await Promise.all([getSessionUser(), checkDbHealth()]);
+  const lang = await getPreferredLanguage(user);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#faf8f4]">
       <Navbar
         user={user}
+        initialLang={lang}
         dbConnected={dbHealth.connected && dbHealth.schemaReady}
         dbMode={dbHealth.mode}
       />

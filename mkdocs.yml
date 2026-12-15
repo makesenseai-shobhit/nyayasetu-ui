@@ -90,4 +90,5 @@ nav:
       - Security, Privacy & NFRs: governance-and-business/security-compliance-nfrs.md
       - Monetization Architecture: governance-and-business/monetization.md
   - Roadmap:
+      - Current Status & Next Steps (Living Plan): roadmap/current-status-and-next-steps.md
       - Phased Implementation Roadmap: roadmap/implementation-roadmap.md

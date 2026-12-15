@@ -4,19 +4,28 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
+  Archive,
   CheckCircle2,
   Clock,
   Coins,
   Copy,
   Download,
   FileCheck2,
+  FileText,
   HelpCircle,
   LogOut,
+  Scale,
   ShieldCheck,
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { BRAND_CONFIG, PERSONA_META, type PersonaCode } from "@/config/brand";
+import {
+  BRAND_CONFIG,
+  PAID_PACK_SERVICE_CODES,
+  PERSONA_META,
+  type PersonaCode,
+} from "@/config/brand";
+import { getUiCopy } from "@/config/i18n";
 import type { SessionUser } from "@/lib/auth";
 
 interface LedgerRow {
@@ -96,17 +105,53 @@ function renderReadableValue(val: unknown): React.ReactNode {
   return <span className="text-xs font-medium text-[#0b1b34]">{String(val)}</span>;
 }
 
+const BITEMPORAL_PRESETS = [
+  {
+    label: "CGST 74A (Before Finance Act 2024)",
+    validAt: "2024-05-01",
+    systemAt: "2024-06-01",
+    sectionKey: "IN_GST_DEMAND",
+  },
+  {
+    label: "CGST 74A (Retrospective Effect Known)",
+    validAt: "2024-05-01",
+    systemAt: "2024-09-01",
+    sectionKey: "IN_GST_DEMAND",
+  },
+  {
+    label: "Pre-BNS Criminal Law (IPC 420)",
+    validAt: "2024-06-15",
+    systemAt: "",
+    sectionKey: "IN_CRIM_CHEATING",
+  },
+  {
+    label: "IT Act 2025 Effective (Apr 2026+)",
+    validAt: "2026-04-15",
+    systemAt: "",
+    sectionKey: "IN_IT_SEARCH",
+  },
+  {
+    label: "Pre-2020 FCRA 50% Cap",
+    validAt: "2019-06-15",
+    systemAt: "",
+    sectionKey: "IN_FCRA_ADMIN_CAP",
+  },
+] as const;
+
 export function WorkspaceClient({
   initialUser,
   initialPersona,
   initialTab,
+  initialLang,
 }: {
   initialUser: SessionUser;
   initialPersona: PersonaCode;
   initialTab: TabKey;
+  initialLang?: string;
 }) {
   const router = useRouter();
   const [user, setUser] = useState<SessionUser>(initialUser);
+  const copy = getUiCopy(initialLang ?? user.preferredLanguage);
   const [tab, setTab] = useState<TabKey>(initialTab);
   const [persona, setPersona] = useState<PersonaCode>(initialPersona);
   const [copiedMsg, setCopiedMsg] = useState<string | null>(null);
@@ -146,11 +191,13 @@ export function WorkspaceClient({
     plannedSubGrantInr: 0,
     paidUpCapitalCr: 60,
     turnoverCr: 180,
+    transactionDate: "2026-04-15",
   });
 
   const [execLoading, setExecLoading] = useState(false);
   const [execError, setExecError] = useState<string | null>(null);
   const [latestResult, setLatestResult] = useState<{
+    executionId: string;
     serviceCode: string;
     creditsSpent: number;
     groundedSummary: string;
@@ -159,10 +206,14 @@ export function WorkspaceClient({
   } | null>(null);
 
   const [btValidAt, setBtValidAt] = useState("2024-06-15");
+  const [btSystemAt, setBtSystemAt] = useState("");
   const [btSectionKey, setBtSectionKey] = useState("ALL");
   const [btResult, setBtResult] = useState<{
+    validAt?: string;
+    systemAt?: string;
     statutes: Array<Record<string, unknown>>;
     cases: Array<Record<string, unknown>>;
+    rateSchedules?: Array<Record<string, unknown>>;
   } | null>(null);
 
   const [fwQuery, setFwQuery] = useState(
@@ -183,11 +234,21 @@ export function WorkspaceClient({
     setGapEvents(data.intentGapEvents || []);
   }
 
-  async function runHistoricalLookup() {
+  async function runHistoricalLookup(
+    validOverride?: string,
+    systemOverride?: string,
+    sectionOverride?: string
+  ) {
+    const valid = validOverride ?? btValidAt;
+    const sys = systemOverride !== undefined ? systemOverride : btSystemAt;
+    const sec = sectionOverride ?? btSectionKey;
     const qs = new URLSearchParams({
-      validAt: btValidAt,
-      sectionKey: btSectionKey,
+      validAt: valid,
+      sectionKey: sec,
     });
+    if (sys) {
+      qs.set("systemAt", sys);
+    }
     const res = await fetch(`/api/bitemporal/query?${qs.toString()}`);
     if (res.ok) {
       setBtResult(await res.json());
@@ -237,6 +298,7 @@ export function WorkspaceClient({
         return;
       }
       setLatestResult({
+        executionId: data.executionId,
         serviceCode,
         creditsSpent: data.creditsSpent,
         groundedSummary: data.groundedSummary,
@@ -302,7 +364,7 @@ export function WorkspaceClient({
         <div>
           <div className="flex flex-wrap items-center gap-2 text-xs text-[#0e7c7b] font-semibold">
             <ShieldCheck className="h-4 w-4" />
-            <span>Private Workspace · Stored securely in India</span>
+            <span>{copy.workspace.privateBanner}</span>
           </div>
           <h1 className="mt-1 font-serif-display text-2xl font-semibold text-[#0b1b34]">
             Welcome, {user.fullName}
@@ -317,11 +379,11 @@ export function WorkspaceClient({
         <div className="flex flex-wrap items-center gap-3">
           <div className="rounded-xl border border-[#d7b25f] bg-[#f6eedb] px-4 py-2 text-right">
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8a6518]">
-              Available Credits
+              {copy.workspace.availableCredits}
             </div>
             <div className="flex items-center gap-1.5 text-lg font-bold text-[#0b1b34] tabular-nums">
               <Coins className="h-4 w-4 text-[#b88a2e]" />
-              {user.creditBalance} Credits
+              {user.creditBalance} {copy.nav.creditsLabel}
             </div>
           </div>
 
@@ -331,7 +393,7 @@ export function WorkspaceClient({
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#d6d0c4] bg-white px-3.5 py-2.5 text-xs font-semibold text-[#172030] hover:bg-[#faf8f4]"
           >
             <LogOut className="h-3.5 w-3.5" />
-            Sign Out
+            {copy.workspace.signOut}
           </button>
         </div>
       </div>
@@ -340,11 +402,11 @@ export function WorkspaceClient({
       <div className="flex flex-wrap gap-2 border-b border-[#e2ddd2] pb-3">
         {(
           [
-            ["workbench", "Service Workbenches"],
-            ["bitemporal", "Historical Law Lookup"],
-            ["flywheel", "Request a Topic"],
-            ["credits", `Credits & Invites (${user.creditBalance})`],
-            ["trust", "Privacy & Activity"],
+            ["workbench", copy.workspace.tabs.workbench],
+            ["bitemporal", copy.workspace.tabs.bitemporal],
+            ["flywheel", copy.workspace.tabs.flywheel],
+            ["credits", `${copy.workspace.tabs.credits} (${user.creditBalance})`],
+            ["trust", copy.workspace.tabs.trust],
           ] as Array<[TabKey, string]>
         ).map(([key, label]) => (
           <button
@@ -732,7 +794,7 @@ export function WorkspaceClient({
                       />
                     </label>
                   </div>
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3 sm:grid-cols-3">
                     <label className="block">
                       <span className="font-semibold text-[#172030]">Paid-Up Capital (Rs Cr)</span>
                       <input
@@ -751,6 +813,17 @@ export function WorkspaceClient({
                         value={csInput.turnoverCr}
                         onChange={(e) =>
                           setCsInput({ ...csInput, turnoverCr: Number(e.target.value) })
+                        }
+                        className="mt-1 w-full rounded-lg border border-[#d6d0c4] bg-[#faf8f4] px-3 py-2 text-sm"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="font-semibold text-[#172030]">Transaction Date</span>
+                      <input
+                        type="date"
+                        value={csInput.transactionDate}
+                        onChange={(e) =>
+                          setCsInput({ ...csInput, transactionDate: e.target.value })
                         }
                         className="mt-1 w-full rounded-lg border border-[#d6d0c4] bg-[#faf8f4] px-3 py-2 text-sm"
                       />
@@ -836,6 +909,34 @@ export function WorkspaceClient({
                       </span>
                     ))}
                   </div>
+
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[#f0ece3] pt-3">
+                    <a
+                      href={`/api/services/executions/${latestResult.executionId}/download?format=pdf`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#0b1b34] bg-white px-3 py-1.5 text-xs font-semibold text-[#0b1b34] hover:bg-[#faf8f4]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download PDF Report
+                    </a>
+                    {PAID_PACK_SERVICE_CODES.has(latestResult.serviceCode) && (
+                      <>
+                        <a
+                          href={`/api/services/executions/${latestResult.executionId}/download?format=docx`}
+                          className="inline-flex items-center gap-1.5 rounded-lg border border-[#0e7c7b] bg-[#e6f4f3] px-3 py-1.5 text-xs font-semibold text-[#0e7c7b] hover:bg-[#d5ecea]"
+                        >
+                          <FileText className="h-3.5 w-3.5" />
+                          Download Editable DOCX
+                        </a>
+                        <a
+                          href={`/api/services/executions/${latestResult.executionId}/download?format=zip`}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b1b34] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#142a4d]"
+                        >
+                          <Archive className="h-3.5 w-3.5 text-[#d7b25f]" />
+                          Download Filing Bundle (.zip)
+                        </a>
+                      </>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="py-16 text-center text-xs text-[#526075]">
@@ -854,24 +955,53 @@ export function WorkspaceClient({
           <div className="border-b border-[#f0ece3] pb-4">
             <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#b88a2e]">
               <Clock className="h-4 w-4" />
-              Point-in-Time Legal History
+              Bitemporal SCD Type 2 Point-in-Time Legal History
             </div>
             <h2 className="mt-1 font-serif-display text-2xl font-semibold text-[#0b1b34]">
-              Check What the Law Said on Any Past Date
+              {copy.workspace.bitemporalTitle}
             </h2>
-            <p className="mt-1 text-xs text-[#526075]">
-              Pick the date an incident, transaction, or tax year happened to view the exact law and
-              court rulings that governed that date—including later retrospective updates.
-            </p>
+            <p className="mt-1 text-xs text-[#526075]">{copy.workspace.bitemporalSubtitle}</p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3 items-end text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold text-[#526075]">Quick Scenarios:</span>
+            {BITEMPORAL_PRESETS.map((preset) => (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => {
+                  setBtValidAt(preset.validAt);
+                  setBtSystemAt(preset.systemAt);
+                  setBtSectionKey(preset.sectionKey);
+                  void runHistoricalLookup(preset.validAt, preset.systemAt, preset.sectionKey);
+                }}
+                className="rounded-full border border-[#e2ddd2] bg-[#faf8f4] px-2.5 py-1 text-[11px] font-medium text-[#0b1b34] hover:border-[#0e7c7b] hover:bg-[#e6f4f3]"
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-4 items-end text-xs">
             <label className="block">
-              <span className="font-semibold text-[#172030]">Date of Incident / Tax Period</span>
+              <span className="font-semibold text-[#172030]">
+                Incident / Tax Date (Valid Time)
+              </span>
               <input
                 type="date"
                 value={btValidAt}
                 onChange={(e) => setBtValidAt(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-[#d6d0c4] bg-[#faf8f4] px-3 py-2 text-sm"
+              />
+            </label>
+            <label className="block">
+              <span className="font-semibold text-[#172030]">
+                Knowledge As-Of Date (System Time)
+              </span>
+              <input
+                type="date"
+                value={btSystemAt}
+                onChange={(e) => setBtSystemAt(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-[#d6d0c4] bg-[#faf8f4] px-3 py-2 text-sm"
               />
             </label>
@@ -894,38 +1024,124 @@ export function WorkspaceClient({
               onClick={() => void runHistoricalLookup()}
               className="rounded-xl bg-[#0b1b34] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#142a4d]"
             >
-              Look Up Applicable Law
+              {copy.workspace.bitemporalLookupBtn}
             </button>
           </div>
 
           {btResult && (
-            <div className="grid gap-4 md:grid-cols-2">
-              {btResult.statutes.map((row) => (
-                <div
-                  key={String(row.version_id)}
-                  className="rounded-xl border border-[#e2ddd2] bg-[#faf8f4] p-4 text-xs space-y-2"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-semibold text-[#0b1b34]">
-                      {String(row.statute_code).replaceAll("_", " ")} · Section{" "}
-                      {String(row.section_number)}
-                    </span>
-                    <div className="flex gap-1.5">
-                      {Boolean(row.retrospective_flag) && (
-                        <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
-                          Applied Retrospectively
-                        </span>
-                      )}
-                      <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-900">
-                        In Force
-                      </span>
-                    </div>
+            <div className="space-y-6">
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0b1b34] mb-2.5">
+                  1. Active Statutory Versions ({btResult.statutes.length})
+                </h3>
+                {btResult.statutes.length === 0 ? (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+                    No statutory slice had been asserted into the knowledge base as of{" "}
+                    <strong>{btSystemAt || "today"}</strong> for valid date{" "}
+                    <strong>{btValidAt}</strong>.
                   </div>
-                  <div className="font-semibold text-[#172030]">{String(row.title)}</div>
-                  <p className="text-[#526075]">{String(row.plain_language_summary)}</p>
-                  <div className="text-[11px] text-[#526075]">{String(row.amendment_note)}</div>
+                ) : (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {btResult.statutes.map((row) => (
+                      <div
+                        key={String(row.version_id)}
+                        className="rounded-xl border border-[#e2ddd2] bg-[#faf8f4] p-4 text-xs space-y-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-[#0b1b34]">
+                            {String(row.statute_code).replaceAll("_", " ")} · Section{" "}
+                            {String(row.section_number)}
+                          </span>
+                          <div className="flex gap-1.5">
+                            {Boolean(row.retrospective_flag) && (
+                              <span className="rounded bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-900">
+                                Applied Retrospectively
+                              </span>
+                            )}
+                            <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-semibold text-emerald-900">
+                              {String(row.judicial_validity_status || "In Force")}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="font-semibold text-[#172030]">{String(row.title)}</div>
+                        <p className="text-[#526075]">{String(row.plain_language_summary)}</p>
+                        <div className="text-[11px] text-[#526075]">
+                          {String(row.amendment_note)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0b1b34] mb-2.5 flex items-center gap-1.5">
+                  <Scale className="h-3.5 w-3.5 text-[#0e7c7b]" />
+                  2. Binding Judicial Precedents & Case History ({btResult.cases.length})
+                </h3>
+                {btResult.cases.length === 0 ? (
+                  <div className="rounded-xl border border-[#e2ddd2] bg-[#faf8f4] p-4 text-xs text-[#526075]">
+                    No seeded precedent rulings in force before {btValidAt}.
+                  </div>
+                ) : (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    {btResult.cases.map((c) => (
+                      <div
+                        key={String(c.history_id)}
+                        className="rounded-xl border border-[#e2ddd2] bg-white p-4 text-xs space-y-1.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] font-semibold text-[#526075]">
+                            {String(c.forum_type)} · {String(c.canonical_case_id)}
+                          </span>
+                          <span
+                            className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                              c.precedent_treatment === "GOOD_LAW"
+                                ? "bg-emerald-100 text-emerald-900"
+                                : "bg-red-100 text-red-900"
+                            }`}
+                          >
+                            {String(c.precedent_treatment)}
+                          </span>
+                        </div>
+                        <div className="font-semibold text-[#0b1b34]">{String(c.case_title)}</div>
+                        <p className="text-[#526075]">{String(c.summary_note)}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {btResult.rateSchedules && btResult.rateSchedules.length > 0 && (
+                <div>
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[#0b1b34] mb-2.5">
+                    3. Active Rate & Threshold Schedules ({btResult.rateSchedules.length})
+                  </h3>
+                  <div className="grid gap-3 md:grid-cols-3">
+                    {btResult.rateSchedules.map((rs) => (
+                      <div
+                        key={String(rs.id)}
+                        className="rounded-xl border border-[#e2ddd2] bg-[#faf8f4] p-3.5 text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-semibold text-[#0b1b34]">
+                            {String(rs.schedule_domain)}
+                          </span>
+                          <span className="font-mono text-[10px] text-[#0e7c7b]">
+                            {String(rs.rule_code)}
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-[#526075]">
+                          Valid: {String(rs.effective_period)}
+                        </div>
+                        <div className="text-[11px] text-[#526075]">
+                          {renderReadableValue(rs.parameters_json)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              ))}
+              )}
             </div>
           )}
         </div>
@@ -1081,7 +1297,7 @@ export function WorkspaceClient({
                   executions.map((ex) => (
                     <div
                       key={ex.id}
-                      className="rounded-lg border border-[#e2ddd2] bg-[#faf8f4] p-3 text-xs space-y-1"
+                      className="rounded-lg border border-[#e2ddd2] bg-[#faf8f4] p-3 text-xs space-y-2"
                     >
                       <div className="flex justify-between font-semibold text-[#0b1b34]">
                         <span>{ex.service_title}</span>
@@ -1090,6 +1306,33 @@ export function WorkspaceClient({
                         </span>
                       </div>
                       <div className="text-[#526075]">{ex.grounded_summary}</div>
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        <a
+                          href={`/api/services/executions/${ex.id}/download?format=pdf`}
+                          className="inline-flex items-center gap-1 rounded border border-[#d6d0c4] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#0b1b34] hover:bg-[#f2efe8]"
+                        >
+                          <Download className="h-3 w-3" />
+                          PDF
+                        </a>
+                        {PAID_PACK_SERVICE_CODES.has(ex.service_code) && (
+                          <>
+                            <a
+                              href={`/api/services/executions/${ex.id}/download?format=docx`}
+                              className="inline-flex items-center gap-1 rounded border border-[#0e7c7b] bg-[#e6f4f3] px-2.5 py-1 text-[11px] font-semibold text-[#0e7c7b]"
+                            >
+                              <FileText className="h-3 w-3" />
+                              DOCX
+                            </a>
+                            <a
+                              href={`/api/services/executions/${ex.id}/download?format=zip`}
+                              className="inline-flex items-center gap-1 rounded bg-[#0b1b34] px-2.5 py-1 text-[11px] font-semibold text-white"
+                            >
+                              <Archive className="h-3 w-3 text-[#d7b25f]" />
+                              ZIP
+                            </a>
+                          </>
+                        )}
+                      </div>
                     </div>
                   ))
                 )}

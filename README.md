@@ -22,11 +22,15 @@ npm install
    ```powershell
    Copy-Item .env.example .env.local
    ```
-3. Run the Supabase-portable schema & seed migrations:
+3. Run the Supabase-portable schema & seed migrations (`0001_init_poc.sql`, `0002_seed_poc.sql`, `0003_seed_rate_schedules.sql`):
    ```powershell
    npm run db:migrate
    ```
-4. Start the development server:
+4. Run the test suite (deterministic engines, bitemporal SCD2 schedules, PDF/DOCX/ZIP generators, auth/credits, and CI ethics guardrails):
+   ```powershell
+   npm test
+   ```
+5. Start the development server:
    ```powershell
    npm run dev
    ```
@@ -39,7 +43,7 @@ npm install
    DATABASE_URL=postgresql://postgres.<PROJECT_REF>:<DB_PASSWORD>@aws-0-ap-south-1.pooler.supabase.com:6543/postgres
    DATABASE_SSL=true
    ```
-3. Run `npm run db:migrate` (or `supabase db push` via Supabase CLI) to apply `supabase/migrations/0001_init_poc.sql` and `0002_seed_poc.sql`.
+3. Run `npm run db:migrate` (or `supabase db push` via Supabase CLI) to apply `supabase/migrations/0001_init_poc.sql`, `0002_seed_poc.sql`, and `0003_seed_rate_schedules.sql`.
 4. When adopting Supabase Auth JWTs directly in the browser/API, apply `supabase/supabase_rls_template.sql` to activate Row-Level Security (`auth.uid()`).
 
 ---
@@ -53,7 +57,7 @@ npm install
 - `docs/functional-requirements/` — Detailed specifications `FR-01` through `FR-09`
 - `docs/architecture/` — Canonical PostgreSQL + Bitemporal SCD Type 2 data model, Build-Time Intelligence & Intent-Gap Flywheel, ingestion pipeline, and REST API contract
 - `docs/governance-and-business/` — India DPDP Act 2023 compliance, CI/CD ethics guardrails, SLAs, and monetization tiers
-- `docs/roadmap/` — Phased implementation roadmap (Phases 1–4)
+- `docs/roadmap/` — Phased implementation roadmap (`implementation-roadmap.md`) and living status & next-steps handoff plan (`current-status-and-next-steps.md`)
 
 ```powershell
 python -m venv .venv

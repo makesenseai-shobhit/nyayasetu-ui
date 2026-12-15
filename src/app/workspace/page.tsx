@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { PERSONA_META, type PersonaCode } from "@/config/brand";
 import { getSessionUser } from "@/lib/auth";
 import { checkDbHealth } from "@/lib/db";
+import { getPreferredLanguage } from "@/lib/language";
 import { Navbar } from "@/components/Navbar";
 import { WorkspaceClient } from "@/components/WorkspaceClient";
 
@@ -19,8 +20,11 @@ export default async function WorkspacePage({
     redirect("/login");
   }
 
-  const params = await searchParams;
-  const dbHealth = await checkDbHealth();
+  const [params, dbHealth, lang] = await Promise.all([
+    searchParams,
+    checkDbHealth(),
+    getPreferredLanguage(user),
+  ]);
 
   const rawPersona = params.persona as PersonaCode | undefined;
   const initialPersona: PersonaCode =
@@ -34,6 +38,7 @@ export default async function WorkspacePage({
     <div className="min-h-screen flex flex-col bg-[#faf8f4]">
       <Navbar
         user={user}
+        initialLang={lang}
         dbConnected={dbHealth.connected && dbHealth.schemaReady}
         dbMode={dbHealth.mode}
       />
@@ -42,6 +47,7 @@ export default async function WorkspacePage({
           initialUser={user}
           initialPersona={initialPersona}
           initialTab={initialTab}
+          initialLang={lang}
         />
       </main>
     </div>

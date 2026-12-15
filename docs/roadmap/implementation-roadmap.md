@@ -1,5 +1,8 @@
 # 11. Phased Implementation Roadmap (Coding Agent Epics)
 
+!!! info "Living Progress & Next-Steps Tracker"
+    For the current implemented POC baseline (`M1` complete), epic status matrix, and exact next milestone tickets (`M2`), see **[12. Current Implementation Status & Living Next-Steps Plan](current-status-and-next-steps.md)**.
+
 ```mermaid
 flowchart LR
     P1["Phase 1 (Months 1-3)\nData Engine & Research Core"]

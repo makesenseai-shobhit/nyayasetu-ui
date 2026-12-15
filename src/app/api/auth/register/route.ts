@@ -3,6 +3,7 @@ import { BRAND_CONFIG, type PersonaCode } from "@/config/brand";
 import { isDatabaseConfigured, withTransaction } from "@/lib/db";
 import { generateReferralCode, hashPassword, setSessionCookie } from "@/lib/auth";
 import { applyCreditDelta, awardReferralCreditIfEligible } from "@/lib/credits";
+import { LANG_COOKIE_NAME } from "@/lib/language";
 
 const VALID_PERSONAS = new Set<PersonaCode>([
   "LAW_FIRM",
@@ -149,13 +150,21 @@ export async function POST(req: Request) {
     });
 
     await setSessionCookie(result.userId);
-    return NextResponse.json({
+    const res = NextResponse.json({
       ok: true,
       userId: result.userId,
       referralCode: result.myReferralCode,
       welcomeCredits: BRAND_CONFIG.credits.signupWelcomeCredits + result.referralResult.awardedToInvited,
       referrerAwarded: result.referralResult.awardedToReferrer,
     });
+    res.cookies.set(LANG_COOKIE_NAME, preferredLanguage, {
+      httpOnly: false,
+      sameSite: "lax",
+      path: "/",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 60 * 60 * 24 * 365,
+    });
+    return res;
   } catch (err) {
     if (err instanceof Error && err.message === "EMAIL_EXISTS") {
       return NextResponse.json({ error: "An account with this email already exists." }, { status: 409 });

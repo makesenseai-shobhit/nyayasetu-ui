@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { isDatabaseConfigured, withTransaction } from "@/lib/db";
 import { setSessionCookie, verifyPassword } from "@/lib/auth";
 import { awardReferralCreditIfEligible } from "@/lib/credits";
+import { LANG_COOKIE_NAME } from "@/lib/language";
 
 export async function POST(req: Request) {
   if (!isDatabaseConfigured()) {
@@ -35,8 +36,9 @@ export async function POST(req: Request) {
         id: string;
         password_hash: string;
         full_name: string;
+        preferred_language: string;
       }>(
-        `SELECT p.id, p.full_name, c.password_hash
+        `SELECT p.id, p.full_name, p.preferred_language, c.password_hash
          FROM public.profiles AS p
          JOIN public.local_auth_credentials AS c ON c.user_id = p.id
          WHERE p.email = $1`,
@@ -72,11 +74,23 @@ export async function POST(req: Request) {
         ]
       );
 
-      return { userId: row.id, referrerAwarded: referralBonus.awardedToReferrer };
+      return {
+        userId: row.id,
+        preferredLanguage: row.preferred_language,
+        referrerAwarded: referralBonus.awardedToReferrer,
+      };
     });
 
     await setSessionCookie(result.userId);
-    return NextResponse.json({ ok: true, referrerAwarded: result.referrerAwarded });
+    const res = NextResponse.json({ ok: true, referrerAwarded: result.referrerAwarded });
+    res.cookies.set(LANG_COOKIE_NAME, result.preferredLanguage || "en", {
+      httpOnly: false,
+      sameSite: "lax",
+      path: "/",
+      secure: process.env.NODE_ENV === "production",
+      maxAge: 60 * 60 * 24 * 365,
+    });
+    return res;
   } catch (err) {
     if (err instanceof Error && err.message === "INVALID_CREDENTIALS") {
       return NextResponse.json({ error: "Invalid email or password." }, { status: 401 });

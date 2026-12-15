@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { checkDbHealth } from "@/lib/db";
+import { getPreferredLanguage } from "@/lib/language";
 import { Navbar } from "@/components/Navbar";
 import { AuthForm } from "@/components/AuthForm";
 
@@ -16,19 +17,24 @@ export default async function LoginPage({
     redirect("/workspace");
   }
 
-  const params = await searchParams;
-  const dbHealth = await checkDbHealth();
+  const [params, dbHealth, lang] = await Promise.all([
+    searchParams,
+    checkDbHealth(),
+    getPreferredLanguage(null),
+  ]);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#faf8f4]">
       <Navbar
         user={null}
+        initialLang={lang}
         dbConnected={dbHealth.connected && dbHealth.schemaReady}
         dbMode={dbHealth.mode}
       />
       <main className="flex-1 flex items-center justify-center px-4 py-12">
         <AuthForm
           mode="login"
+          initialLanguage={lang}
           initialReferralCode={params.ref || ""}
           initialServiceCode={params.service || ""}
         />

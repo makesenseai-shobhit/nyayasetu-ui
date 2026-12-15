@@ -1,19 +1,42 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Coins, Globe, Lock, Scale, ShieldCheck } from "lucide-react";
 import { BRAND_CONFIG, SUPPORTED_LANGUAGES } from "@/config/brand";
+import { getUiCopy, normalizeLanguage } from "@/config/i18n";
 import type { SessionUser } from "@/lib/auth";
 
 export function Navbar({
   user,
+  initialLang,
 }: {
   user: SessionUser | null;
+  initialLang?: string;
   dbConnected?: boolean;
   dbMode?: string;
 }) {
-  const [lang, setLang] = useState("en");
+  const router = useRouter();
+  const [lang, setLang] = useState(
+    normalizeLanguage(initialLang ?? user?.preferredLanguage)
+  );
+  const copy = getUiCopy(lang);
+
+  async function handleLanguageChange(nextLang: string) {
+    const normalized = normalizeLanguage(nextLang);
+    setLang(normalized);
+    try {
+      await fetch("/api/preferences/language", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language: normalized }),
+      });
+      router.refresh();
+    } catch {
+      // Keep local selection active even if network fails
+    }
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#e2ddd2] bg-[#faf8f4]/95 backdrop-blur">
@@ -23,15 +46,15 @@ export function Navbar({
           <div className="flex flex-wrap items-center gap-4">
             <span className="inline-flex items-center gap-1.5">
               <ShieldCheck className="h-3.5 w-3.5 text-[#d7b25f]" />
-              <span>Private & Stored in India</span>
+              <span>{copy.trustBar.residency}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Lock className="h-3.5 w-3.5 text-[#58c4c2]" />
-              <span>Your Files Never Train AI</span>
+              <span>{copy.trustBar.zeroTraining}</span>
             </span>
           </div>
           <div className="hidden sm:block text-[11px] text-[#cbd5e1]">
-            Verified Legal & Tax Calculations · Unbiased Professional Directory
+            {copy.trustBar.ethicsNote}
           </div>
         </div>
       </div>
@@ -54,16 +77,16 @@ export function Navbar({
 
         <nav className="hidden md:flex items-center gap-6 text-sm font-medium text-[#172030]">
           <Link href="/#about" className="hover:text-[#0e7c7b] transition-colors">
-            What We Do
+            {copy.nav.whatWeDo}
           </Link>
           <Link href="/#personas" className="hover:text-[#0e7c7b] transition-colors">
-            Who We Help
+            {copy.nav.whoWeHelp}
           </Link>
           <Link href="/#credits" className="hover:text-[#0e7c7b] transition-colors">
-            How Credits Work
+            {copy.nav.howCreditsWork}
           </Link>
           <Link href="/#trust" className="hover:text-[#0e7c7b] transition-colors">
-            Trust & Privacy
+            {copy.nav.trustAndPrivacy}
           </Link>
         </nav>
 
@@ -73,7 +96,7 @@ export function Navbar({
             <select
               aria-label="Select interface language"
               value={lang}
-              onChange={(e) => setLang(e.target.value)}
+              onChange={(e) => void handleLanguageChange(e.target.value)}
               className="bg-transparent text-xs font-medium outline-none"
             >
               {SUPPORTED_LANGUAGES.map((item) => (
@@ -91,13 +114,13 @@ export function Navbar({
                 className="inline-flex items-center gap-1.5 rounded-full border border-[#d7b25f] bg-[#f6eedb] px-3 py-1.5 text-xs font-semibold text-[#0b1b34] tabular-nums hover:bg-[#efe1c0]"
               >
                 <Coins className="h-3.5 w-3.5 text-[#b88a2e]" />
-                {user.creditBalance} Credits
+                {user.creditBalance} {copy.nav.creditsLabel}
               </Link>
               <Link
                 href="/workspace"
                 className="rounded-lg bg-[#0b1b34] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#142a4d]"
               >
-                My Workspace
+                {copy.nav.myWorkspace}
               </Link>
             </div>
           ) : (
@@ -106,13 +129,13 @@ export function Navbar({
                 href="/login"
                 className="rounded-lg border border-[#e2ddd2] bg-white px-3.5 py-2 text-xs font-semibold text-[#0b1b34] hover:bg-[#f2efe8]"
               >
-                Sign In
+                {copy.nav.signIn}
               </Link>
               <Link
                 href="/register"
                 className="rounded-lg bg-[#0b1b34] px-3.5 py-2 text-xs font-semibold text-white shadow-sm hover:bg-[#142a4d]"
               >
-                Get {BRAND_CONFIG.credits.signupWelcomeCredits} Free Credits
+                Get {BRAND_CONFIG.credits.signupWelcomeCredits} Free {copy.nav.creditsLabel}
               </Link>
             </div>
           )}

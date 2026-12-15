@@ -12,7 +12,9 @@ import {
   Users,
 } from "lucide-react";
 import { BRAND_CONFIG } from "@/config/brand";
+import { getUiCopy } from "@/config/i18n";
 import { getSessionUser } from "@/lib/auth";
+import { getPreferredLanguage } from "@/lib/language";
 import { Navbar } from "@/components/Navbar";
 import { PersonaShowcase, QuickIntentTester } from "@/components/HomepageClient";
 
@@ -26,10 +28,12 @@ export default async function HomePage({
   const params = await searchParams;
   const referralCode = params.ref?.trim().toUpperCase();
   const user = await getSessionUser();
+  const lang = await getPreferredLanguage(user);
+  const copy = getUiCopy(lang);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#faf8f4]">
-      <Navbar user={user} />
+      <Navbar user={user} initialLang={lang} />
 
       <main className="flex-1">
         {/* Referral Invitation Banner */}
@@ -63,7 +67,7 @@ export default async function HomePage({
             <div className="lg:col-span-7 space-y-6">
               <div className="inline-flex items-center gap-2 rounded-full border border-[#d7b25f] bg-[#f6eedb]/80 px-3.5 py-1 text-xs font-semibold text-[#7a5813]">
                 <Scale className="h-3.5 w-3.5" />
-                One Legal, Tax & Compliance Companion for All
+                {copy.hero.badge}
               </div>
 
               <h1 className="font-serif-display text-4xl sm:text-5xl font-semibold tracking-tight text-[#0b1b34] leading-[1.12]">
@@ -89,7 +93,7 @@ export default async function HomePage({
                     href="/workspace"
                     className="inline-flex items-center gap-2 rounded-xl bg-[#0b1b34] px-6 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#142a4d]"
                   >
-                    Go to My Workspace ({user.creditBalance} Credits)
+                    {copy.hero.ctaWorkspace} ({user.creditBalance} {copy.nav.creditsLabel})
                     <ArrowRight className="h-4 w-4" />
                   </Link>
                 ) : (
@@ -102,14 +106,15 @@ export default async function HomePage({
                       }
                       className="inline-flex items-center gap-2 rounded-xl bg-[#0b1b34] px-6 py-3.5 text-sm font-semibold text-white shadow-sm hover:bg-[#142a4d]"
                     >
-                      Get Started Free — Claim {BRAND_CONFIG.credits.signupWelcomeCredits} Credits
+                      {copy.hero.ctaRegister} — {BRAND_CONFIG.credits.signupWelcomeCredits}{" "}
+                      {copy.nav.creditsLabel}
                       <ArrowRight className="h-4 w-4" />
                     </Link>
                     <Link
                       href="/#personas"
                       className="inline-flex items-center gap-2 rounded-xl border border-[#d6d0c4] bg-white px-5 py-3.5 text-sm font-semibold text-[#0b1b34] hover:bg-[#f2efe8]"
                     >
-                      Explore Who We Help
+                      {copy.hero.ctaExplore}
                     </Link>
                   </>
                 )}

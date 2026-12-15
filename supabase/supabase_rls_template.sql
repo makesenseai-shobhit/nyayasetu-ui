@@ -45,6 +45,7 @@ CREATE POLICY "Users read own audit logs"
 -- 3. Public read access for Layer 1 deterministic catalogs & bitemporal statutes
 ALTER TABLE public.service_catalog ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.statute_versions_bt ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rate_schedules_scd2 ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.case_state_history_scd2 ENABLE ROW LEVEL SECURITY;
 
 CREATE POLICY "Public read service catalog"
@@ -53,6 +54,10 @@ CREATE POLICY "Public read service catalog"
 
 CREATE POLICY "Public read bitemporal statutes"
   ON public.statute_versions_bt FOR SELECT
+  USING (true);
+
+CREATE POLICY "Public read scd2 rate schedules"
+  ON public.rate_schedules_scd2 FOR SELECT
   USING (true);
 
 CREATE POLICY "Public read scd2 case history"
